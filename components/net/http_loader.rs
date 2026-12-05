@@ -562,8 +562,17 @@ async fn obtain_response(
     #[cfg(feature = "devtools")]
     let devtools_bytes = StdArc::new(Mutex::new(vec![]));
 
+    // Credentials that are part of the URL (`https://user:password@host/`) must never be sent in the
+    // request target or the `:authority` pseudo-header: they are only used to build the
+    // `Authorization` header (see `http_network_or_cache_fetch`). Sending them makes the request
+    // fail, for instance when retrying after a 401 with the credentials the user entered in the
+    // authentication dialog.
+    let mut url_without_credentials = url.as_url().clone();
+    let _ = url_without_credentials.set_username("");
+    let _ = url_without_credentials.set_password(None);
+
     // https://url.spec.whatwg.org/#percent-encoded-bytes
-    let encoded_url = utf8_percent_encode(url.as_str(), FRAGMENT).to_string();
+    let encoded_url = utf8_percent_encode(url_without_credentials.as_str(), FRAGMENT).to_string();
 
     let request = if let Some(chunk_requester) = body_sender {
         let (sink, stream) = if source_is_null {
